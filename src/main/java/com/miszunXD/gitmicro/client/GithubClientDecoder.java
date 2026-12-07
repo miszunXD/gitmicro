@@ -6,7 +6,11 @@ import feign.Response;
 import feign.RetryableException;
 import feign.codec.ErrorDecoder;
 
+import java.util.Set;
+
 public class GithubClientDecoder implements ErrorDecoder {
+
+    private final Set<Integer> RETRYABLE_STATUSES = Set.of(502, 503, 504);
 
     @Override
     public Exception decode(String methodKey, Response response) {
@@ -17,7 +21,7 @@ public class GithubClientDecoder implements ErrorDecoder {
             return new RepositoryNotFoundException("Repository not found on Github!");
         }
 
-        if (status >= 500) {
+        if (RETRYABLE_STATUSES.contains(status)) {
             return new RetryableException(
                     status,
                     exception.getMessage(),
