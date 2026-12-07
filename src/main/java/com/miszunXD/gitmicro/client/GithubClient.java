@@ -5,8 +5,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 
 @FeignClient(name = "githubClient",
-        url = "${github.api.url}",
-        configuration = GithubClientConfig.class)
+        url = "${github.api.url}",        configuration = GithubClientConfig.class)
 public interface GithubClient {
 
     @GetMapping("/repos/{owner}/{repositoryName}")
