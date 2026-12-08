@@ -1,18 +1,18 @@
 package com.miszunXD.gitmicro.mapper;
 
 import com.miszunXD.gitmicro.client.GithubRepoResponse;
-import com.miszunXD.gitmicro.dto.GitDto;
+import com.miszunXD.gitmicro.dto.RepositoryDto;
 import com.miszunXD.gitmicro.model.GitRepo;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
 @Mapper(componentModel = "spring")
-public interface GitMapper {
+public interface RepositoryMapper {
 
-    GitDto toDto(GithubRepoResponse response);
+    RepositoryDto toDto(GithubRepoResponse response);
 
     @Mapping(target = "id", ignore = true)
     GitRepo toEntity(GithubRepoResponse response);
 
-    GitDto toDto(GitRepo entity);
+    RepositoryDto toDto(GitRepo entity);
 }
