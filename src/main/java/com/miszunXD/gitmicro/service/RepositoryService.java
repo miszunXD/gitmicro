@@ -60,7 +60,7 @@ public class RepositoryService {
 
     @Transactional
     public void deleteRepository(String owner, String repositoryName) {
-        String fullName = owner + "/" + repositoryName;
+        String fullName = buildFullName(owner, repositoryName);
         log.info("Deleting repository: {}", fullName);
         GitRepo repo = findLocalRepository(fullName);
         gitRepoRepository.delete(repo);
