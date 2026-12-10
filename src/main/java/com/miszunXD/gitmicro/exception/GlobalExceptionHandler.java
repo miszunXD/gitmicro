@@ -13,8 +13,8 @@ import java.time.Instant;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-    @ExceptionHandler(GitMicroException.class)
-    public ResponseEntity<ErrorMessage> handle(GitMicroException e) {
+    @ExceptionHandler(RepositoryException.class)
+    public ResponseEntity<ErrorMessage> handle(RepositoryException e) {
         log.error("{} ({}): {}", e.getClass().getSimpleName(), e.getHttpStatus().value(), e.getMessage());
         ErrorMessage message = new ErrorMessage(e.getMessage(), e.getHttpStatus().value(), Instant.now());
         return ResponseEntity.status(e.getHttpStatus()).body(message);
@@ -22,7 +22,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(FeignException.class)
     public ResponseEntity<ErrorMessage> handleFeign(FeignException e) {
-        log.error("Github Error ({}) : {}", e.status(), e.getMessage());
+        log.error("Error ({}) : {}", e.status(), e.getMessage());
         ErrorMessage message = new ErrorMessage("Github unavailable", HttpStatus.SERVICE_UNAVAILABLE.value(),
                 Instant.now());
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(message);

@@ -16,11 +16,9 @@ public class GithubClientDecoder implements ErrorDecoder {
     public Exception decode(String methodKey, Response response) {
         FeignException exception = FeignException.errorStatus(methodKey, response);
         int status = response.status();
-
         if (status == 404) {
             return new RepositoryNotFoundException("Repository not found on Github!");
         }
-
         if (RETRYABLE_STATUSES.contains(status)) {
             return new RetryableException(
                     status,

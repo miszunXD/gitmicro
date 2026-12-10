@@ -34,6 +34,12 @@ public class GitRepo {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
+    public void update(String description, String cloneUrl, int stars) {
+        this.description = description;
+        this.cloneUrl = cloneUrl;
+        this.stars = stars;
+    }
+
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
