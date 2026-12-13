@@ -8,7 +8,7 @@ import org.springframework.stereotype.Component;
 
 @Slf4j
 @Component
-public class GitbubClientFallbackFactory implements FallbackFactory<GithubClient> {
+public class GithubClientFallbackFactory implements FallbackFactory<GithubClient> {
 
     @Override
     public GithubClient create(Throwable cause) {

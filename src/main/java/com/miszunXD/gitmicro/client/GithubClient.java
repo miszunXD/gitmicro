@@ -6,7 +6,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 @FeignClient(name = "githubClient",
         configuration = GithubClientConfig.class,
-fallbackFactory = GitbubClientFallbackFactory.class)
+fallbackFactory = GithubClientFallbackFactory.class)
 public interface GithubClient {
 
     @GetMapping("/repos/{owner}/{repositoryName}")

@@ -1,14 +1,19 @@
 package com.miszunXD.gitmicro.client;
 
 import com.github.tomakehurst.wiremock.WireMockServer;
-import feign.RetryableException;
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
+import com.miszunXD.gitmicro.exception.GithubUnavailableException;
+import com.miszunXD.gitmicro.exception.RepositoryNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
 import org.wiremock.spring.ConfigureWireMock;
 import org.wiremock.spring.EnableWireMock;
 import org.wiremock.spring.InjectWireMock;
+
+import java.time.Instant;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
@@ -22,8 +27,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
         baseUrlProperties = "spring.cloud.openfeign.client.config.githubClient.url"))
 public class GithubClientTest {
 
-    private static final String PATH = "/repos/owner/repo";
     private static final String BODY_FILE = "repos/repo.json";
+    private static final String OWNER = "owner";
+    private static final String REPO = "repo";
+    private static final String PATH = "/repos/" + OWNER + "/" + REPO;
+    private static final int MAX_ATTEMPTS = 3;
+    private static final String RETRY_SCENARIO = "retry";
+    private static final String EXPECTED_FULL_NAME = "owner/repo";
 
     @InjectWireMock("github")
     WireMockServer wiremock;
@@ -37,52 +47,88 @@ public class GithubClientTest {
     }
 
     @Test
-    void shouldReturnRepository() {
-        wiremock.stubFor(get(urlEqualTo(PATH))
-                .willReturn(aResponse()
-                        .withStatus(200)
-                        .withHeader("Content-Type", "application/json")
-                        .withBodyFile(BODY_FILE)));
+    void shouldReturnRepositoryWhenGithubRespondsOk() {
+        stubSuccess();
 
-        GithubRepoResponse result = githubClient.getRepository("owner", "repo");
+        GithubRepoResponse result = githubClient.getRepository(OWNER, REPO);
 
-        assertThat(result.fullName()).isEqualTo("owner/repo");
+        assertThat(result.fullName()).isEqualTo(EXPECTED_FULL_NAME);
         assertThat(result.description()).isEqualTo("test test test");
         assertThat(result.cloneUrl()).isEqualTo("https://github.com/owner/repo.git");
         assertThat(result.stars()).isEqualTo(10);
-        wiremock.verify(1, getRequestedFor(urlEqualTo(PATH)));
+        assertThat(result.createdAt()).isEqualTo(Instant.parse("2026-12-09T13:00:00Z"));
+        verifyRequests(1);
     }
 
     @Test
-    void shouldRetryAndFailWhenAllAttemptsFail() {
+    void shouldRetryAndUseFallbackWhenAllAttemptsFail() {
+        stubStatus(503);
+        assertGithubUnavailable();
+        verifyRequests(MAX_ATTEMPTS);
+    }
+
+    @Test
+    void shouldRetryAndReturnRepositoryOnLastAttempt() {
+        stubAttempt(STARTED, aResponse().withStatus(503), "second-attempt");
+        stubAttempt("second-attempt", aResponse().withStatus(503), "third-attempt");
+        stubLastAttempt("third-attempt", okFromFile());
+
+        GithubRepoResponse result = githubClient.getRepository(OWNER, REPO);
+
+        assertThat(result.fullName()).isEqualTo(EXPECTED_FULL_NAME);
+        verifyRequests(MAX_ATTEMPTS);
+    }
+
+    @Test
+    void shouldNotUseFallbackWhenRepositoryNotFound() {
+        stubStatus(404);
+        assertRepositoryNotFound();
+        verifyRequests(1);
+    }
+
+    private void stubStatus(int status) {
+        wiremock.stubFor(get(urlEqualTo(PATH)).willReturn(aResponse().withStatus(status)));
+    }
+
+    private void stubSuccess() {
+        wiremock.stubFor(get(urlEqualTo(PATH)).willReturn(okFromFile()));
+    }
+
+    private void stubAttempt(String currentState, ResponseDefinitionBuilder response, String nextState) {
         wiremock.stubFor(get(urlEqualTo(PATH))
-                .willReturn(aResponse().withStatus(503)));
-
-        assertThatThrownBy(() -> githubClient.getRepository("owner", "repo"))
-                .isInstanceOf(RetryableException.class);
-        wiremock.verify(3, getRequestedFor(urlEqualTo(PATH)));
+                .inScenario(RETRY_SCENARIO)
+                .whenScenarioStateIs(currentState)
+                .willReturn(response)
+                .willSetStateTo(nextState));
     }
 
-    @Test
-    void shouldRetryAndSucceedOnLastAttempt() {
-        wiremock.stubFor(get(urlEqualTo(PATH)).inScenario("retry")
-                .whenScenarioStateIs(STARTED)
-                .willReturn(aResponse().withStatus(503))
-                .willSetStateTo("second-attempt"));
-        wiremock.stubFor(get(urlEqualTo(PATH)).inScenario("retry")
-                .whenScenarioStateIs("second-attempt")
-                .willReturn(aResponse().withStatus(503))
-                .willSetStateTo("third-attempt"));
-        wiremock.stubFor(get(urlEqualTo(PATH)).inScenario("retry")
-                .whenScenarioStateIs("third-attempt")
-                .willReturn(aResponse()
-                        .withStatus(200)
-                        .withHeader("Content-Type", "application/json")
-                        .withBodyFile(BODY_FILE)));
+    private void stubLastAttempt(String currentState, ResponseDefinitionBuilder response) {
+        wiremock.stubFor(get(urlEqualTo(PATH))
+                .inScenario(RETRY_SCENARIO)
+                .whenScenarioStateIs(currentState)
+                .willReturn(response));
+    }
 
-        GithubRepoResponse result = githubClient.getRepository("owner", "repo");
+    private static ResponseDefinitionBuilder okFromFile() {
+        return aResponse()
+                .withStatus(200)
+                .withHeader("Content-Type", "application/json")
+                .withBodyFile(BODY_FILE);
+    }
 
-        assertThat(result.fullName()).isEqualTo("owner/repo");
-        wiremock.verify(3, getRequestedFor(urlEqualTo(PATH)));
+    private void assertGithubUnavailable() {
+        assertThatThrownBy(() -> githubClient.getRepository(OWNER, REPO))
+                .isInstanceOfSatisfying(GithubUnavailableException.class,
+                        e -> assertThat(e.getHttpStatus()).isEqualTo(HttpStatus.SERVICE_UNAVAILABLE));
+    }
+
+    private void assertRepositoryNotFound() {
+        assertThatThrownBy(() -> githubClient.getRepository(OWNER, REPO))
+                .isInstanceOfSatisfying(RepositoryNotFoundException.class,
+                        e -> assertThat(e.getHttpStatus()).isEqualTo(HttpStatus.NOT_FOUND));
+    }
+
+    private void verifyRequests(int expectedCount) {
+        wiremock.verify(expectedCount, getRequestedFor(urlEqualTo(PATH)));
     }
 }
